@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CHSH Entanglement Lab</title>
+<meta name="claude:search" content="Interactive quantum entanglement lab. Drag sliders for measurement angle, gate error, readout error and shots to see the CHSH value S of a Bell pair rise above the classical limit of 2 and fall back under noise. Shows live plots, a verdict banner and the Mermin value for a GHZ state. Also known as a Bell inequality or CHSH game simulator.">
+<style>
+:root{--bg:#ffffff;--fg:#1a1033;--muted:#6e6a8a;--card:#f1edfb;--vio:#6d45d9;--grn:#0f9d8a;--red:#d93a41;--line:#d9d3ee;--okbg:#e2f5f1;--badbg:#fbe7e8;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14102a;--fg:#ece8ff;--muted:#a29dc4;--card:#221a45;--vio:#a58cff;--grn:#2fd1b9;--red:#ff6b72;--line:#3a3066;--okbg:#10353a;--badbg:#44202e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14102a;--fg:#ece8ff;--muted:#a29dc4;--card:#221a45;--vio:#a58cff;--grn:#2fd1b9;--red:#ff6b72;--line:#3a3066;--okbg:#10353a;--badbg:#44202e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 Calibri,"Segoe UI",system-ui,-apple-system,Arial,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 40px}
+h1{font:700 30px/1.15 Cambria,Georgia,"Times New Roman",serif;margin:0 0 4px;color:var(--vio)}
+.sub{color:var(--muted);margin:0 0 18px}
+.grid{display:grid;gap:14px}
+.two{grid-template-columns:1fr 1fr}
+.card{background:var(--card);border-radius:14px;padding:16px}
+.ctl{display:grid;grid-template-columns:150px 1fr 76px;gap:10px;align-items:center;margin:8px 0}
+.ctl label{font-weight:600}
+.ctl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--vio);font-weight:700}
+input[type=range]{width:100%;accent-color:var(--vio)}
+.verdict{border-radius:14px;padding:14px 16px;font-weight:700;margin:14px 0}
+.verdict.ok{background:var(--okbg);color:var(--grn)}
+.verdict.bad{background:var(--badbg);color:var(--red)}
+.verdict small{display:block;font-weight:400;color:var(--fg);margin-top:2px}
+.stats{grid-template-columns:repeat(4,1fr)}
+.stat .n{font:700 28px/1.1 Cambria,Georgia,serif;color:var(--vio);font-variant-numeric:tabular-nums}
+.stat .l{color:var(--muted);font-size:14px}
+canvas{width:100%;height:280px;display:block;background:var(--bg);border-radius:10px}
+h2{font:700 18px/1.2 Cambria,Georgia,serif;margin:0 0 8px}
+button{font:600 15px Calibri,"Segoe UI",system-ui,sans-serif;background:var(--vio);color:#fff;border:0;border-radius:10px;padding:9px 16px;cursor:pointer}
+.note{color:var(--muted);font-size:14px;margin-top:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+@media (max-width:720px){.two{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.ctl{grid-template-columns:1fr 70px}.ctl label{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+  <h1>CHSH Entanglement Lab</h1>
+  <p class="sub">Interactive prototype of the Quantum Entanglement Certification Suite. Two entangled qubits, four measurement settings, one number S. Classical physics cannot push |S| above 2.</p>
+
+  <div class="card">
+    <div class="ctl"><label for="th">Rotation angle θ</label><input id="th" type="range" min="0" max="6.2832" step="0.01" value="0.7854"><output id="thv"></output></div>
+    <div class="ctl"><label for="p">CX gate error p</label><input id="p" type="range" min="0" max="0.4" step="0.005" value="0"><output id="pv"></output></div>
+    <div class="ctl"><label for="r">Readout error r</label><input id="r" type="range" min="0" max="0.15" step="0.0025" value="0"><output id="rv"></output></div>
+    <div class="ctl"><label for="n">Shots per setting</label><input id="n" type="range" min="7" max="15" step="1" value="13"><output id="nv"></output></div>
+    <div class="row"><button id="again" type="button">Run again</button><button id="best" type="button">Jump to best angle (π/4)</button><button id="clean" type="button">Remove all noise</button></div>
+  </div>
+
+  <div id="verdict" class="verdict ok"></div>
+
+  <div class="grid stats">
+    <div class="card stat"><div class="n" id="s1">–</div><div class="l">S₁ measured</div></div>
+    <div class="card stat"><div class="n" id="s2">–</div><div class="l">S₂ measured</div></div>
+    <div class="card stat"><div class="n" id="game">–</div><div class="l">CHSH game win rate (classical max 75%)</div></div>
+    <div class="card stat"><div class="n" id="mer">–</div><div class="l">GHZ Mermin M (local limit 2, ideal 4)</div></div>
+  </div>
+
+  <div class="grid two" style="margin-top:14px">
+    <div class="card"><h2>S against angle θ</h2><canvas id="c1" aria-label="CHSH value S1 and S2 against angle with classical and quantum bounds"></canvas></div>
+    <div class="card"><h2>S at θ = π/4 against gate error</h2><canvas id="c2" aria-label="CHSH value against CX gate error with the classical limit"></canvas><div id="thr" class="note" style="margin-top:8px"></div></div>
+  </div>
+
+  <p class="note">How it works: a Bell pair is prepared, qubit 0 is rotated by Ry(θ) and each qubit is measured in Z or X. After gate error p and readout error r every correlator is scaled by (1−p)(1−2r)², and each correlator is then sampled with the chosen number of shots. This analytic model reproduces the Qiskit Aer results in quantum_chsh_suite.py, for example S = 2.40 at p = 15%. The Python code is the source of truth. Reference lines: classical limit 2 (dashed red), quantum maximum 2√2 ≈ 2.83 (dotted green).</p>
+</main>
+<script>
+const SQ2 = Math.SQRT2, $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const state = {s1: 0, s2: 0};
+
+function corr(t){ return {ZZ: Math.cos(t), ZX: -Math.sin(t), XZ: Math.sin(t), XX: Math.cos(t)}; }
+function k(p, r){ return (1 - p) * Math.pow(1 - 2 * r, 2); }
+function exactS(t, p, r){
+  const c = corr(t), f = k(p, r);
+  return [f * (c.ZZ - c.ZX + c.XZ + c.XX), f * (c.ZZ + c.ZX - c.XZ + c.XX)];
+}
+function gauss(){ let u = 0, v = 0; while(!u) u = Math.random(); while(!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function sampleE(E, N){
+  const pr = (1 + E) / 2; let kk = 0;
+  if (N <= 2048){ for (let i = 0; i < N; i++) if (Math.random() < pr) kk++; }
+  else { const mu = N * pr, sd = Math.sqrt(N * pr * (1 - pr)); kk = Math.min(N, Math.max(0, Math.round(mu + sd * gauss()))); }
+  return 2 * kk / N - 1;
+}
+function measure(t, p, r, N){
+  const c = corr(t), f = k(p, r), m = {};
+  for (const key in c) m[key] = sampleE(f * c[key], N);
+  return [m.ZZ - m.ZX + m.XZ + m.XX, m.ZZ + m.ZX - m.XZ + m.XX];
+}
+
+function readInputs(){
+  return {t: +$('th').value, p: +$('p').value, r: +$('r').value, N: Math.pow(2, +$('n').value)};
+}
+function update(resample = true){
+  const {t, p, r, N} = readInputs();
+  $('thv').textContent = (t / Math.PI).toFixed(2) + 'π';
+  $('pv').textContent = (p * 100).toFixed(1) + '%';
+  $('rv').textContent = (r * 100).toFixed(2) + '%';
+  $('nv').textContent = N.toLocaleString();
+  if (resample){ [state.s1, state.s2] = measure(t, p, r, N); }
+  const best = Math.abs(state.s1) >= Math.abs(state.s2) ? state.s1 : state.s2;
+  const se = Math.sqrt(4 / N);                       // approx. std. error of S (4 correlators)
+  const sig = (Math.abs(best) - 2) / se;
+  $('s1').textContent = state.s1.toFixed(3);
+  $('s2').textContent = state.s2.toFixed(3);
+  $('game').textContent = (100 * (0.5 + Math.abs(best) / 8)).toFixed(1) + '%';
+  const M = 4 * Math.pow(1 - p, 2) * Math.pow(1 - 2 * r, 3);
+  $('mer').textContent = M.toFixed(2);
+  const v = $('verdict');
+  if (Math.abs(best) > 2){
+    v.className = 'verdict ok';
+    v.innerHTML = 'Bell inequality violated: |S| = ' + Math.abs(best).toFixed(3) + ' is above 2<small>No classical model with hidden variables can reproduce this result (about ' + sig.toFixed(1) + ' standard errors above the limit). The qubits are genuinely entangled.</small>';
+  } else {
+    v.className = 'verdict bad';
+    v.innerHTML = 'No violation: |S| = ' + Math.abs(best).toFixed(3) + ' is at or below 2<small>A classical model could explain these numbers. Either the angle is poor, or noise has destroyed the entanglement evidence. Try θ = π/4 and lower the errors.</small>';
+  }
+  draw();
+}
+
+function setup(cv){
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h); return [g, w, h];
+}
+function frame(g, w, h, xmin, xmax, ymin, ymax, xlab, xticks){
+  const L = 38, R = 10, T = 10, B = 34;
+  const X = x => L + (x - xmin) / (xmax - xmin) * (w - L - R);
+  const Y = y => T + (ymax - y) / (ymax - ymin) * (h - T - B);
+  g.font = '12px Calibri, Arial, sans-serif'; g.fillStyle = css('--muted'); g.strokeStyle = css('--line'); g.lineWidth = 1;
+  for (let y = Math.ceil(ymin); y <= ymax; y++){ g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(w - R, Y(y)); g.stroke(); g.textAlign = 'right'; g.fillText(y, L - 6, Y(y) + 4); }
+  g.textAlign = 'center';
+  xticks.forEach(([x, lab]) => g.fillText(lab, X(x), h - 16));
+  g.fillText(xlab, (L + w - R) / 2, h - 2);
+  const band = (a, b, col) => { g.fillStyle = col; g.globalAlpha = 0.12; g.fillRect(L, Y(b), w - L - R, Y(a) - Y(b)); g.globalAlpha = 1; };
+  band(2, SQ2 * 2, css('--grn')); band(-SQ2 * 2, -2, css('--grn'));
+  const hl = (y, col, dash) => { g.strokeStyle = col; g.setLineDash(dash); g.lineWidth = 1.5; g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(w - R, Y(y)); g.stroke(); g.setLineDash([]); };
+  hl(2, css('--red'), [6, 4]); hl(-2, css('--red'), [6, 4]); hl(SQ2 * 2, css('--grn'), [2, 3]); hl(-SQ2 * 2, css('--grn'), [2, 3]);
+  return {X, Y, L, R, T, B};
+}
+function line(g, fx, fy, a, b, col, wd){
+  g.strokeStyle = col; g.lineWidth = wd; g.beginPath();
+  for (let i = 0; i <= 200; i++){ const x = a + (b - a) * i / 200, px = fx(x), py = fy(x); i ? g.lineTo(px, py) : g.moveTo(px, py); }
+  g.stroke();
+}
+function draw(){
+  const {t, p, r} = readInputs();
+  // plot 1: S against theta
+  let [g, w, h] = setup($('c1'));
+  let f = frame(g, w, h, 0, 2 * Math.PI, -3, 3, 'angle θ', [[0, '0'], [Math.PI / 2, 'π/2'], [Math.PI, 'π'], [1.5 * Math.PI, '3π/2'], [2 * Math.PI, '2π']]);
+  line(g, x => f.X(x), x => f.Y(exactS(x, p, r)[0]), 0, 2 * Math.PI, css('--vio'), 2.5);
+  line(g, x => f.X(x), x => f.Y(exactS(x, p, r)[1]), 0, 2 * Math.PI, '#e59a12', 2.5);
+  g.strokeStyle = css('--muted'); g.setLineDash([3, 3]); g.lineWidth = 1; g.beginPath(); g.moveTo(f.X(t), f.T); g.lineTo(f.X(t), h - f.B); g.stroke(); g.setLineDash([]);
+  [[state.s1, css('--vio')], [state.s2, '#e59a12']].forEach(([s, c]) => { g.fillStyle = c; g.beginPath(); g.arc(f.X(t), f.Y(Math.max(-3, Math.min(3, s))), 6, 0, 7); g.fill(); g.strokeStyle = css('--bg'); g.lineWidth = 2; g.stroke(); });
+  g.font = '12px Calibri, Arial, sans-serif'; g.textAlign = 'left'; g.fillStyle = css('--vio'); g.fillText('S₁', f.L + 8, f.T + 14); g.fillStyle = '#e59a12'; g.fillText('S₂', f.L + 34, f.T + 14);
+  // plot 2: S(pi/4) against gate error at current readout error
+  [g, w, h] = setup($('c2'));
+  f = frame(g, w, h, 0, 0.4, 0, 3, 'CX gate error p', [[0, '0'], [0.1, '10%'], [0.2, '20%'], [0.3, '30%'], [0.4, '40%']]);
+  line(g, x => f.X(x), x => f.Y(2 * SQ2 * k(x, r)), 0, 0.4, css('--vio'), 2.5);
+  const here = 2 * SQ2 * k(p, r);
+  g.fillStyle = css('--vio'); g.beginPath(); g.arc(f.X(p), f.Y(here), 6, 0, 7); g.fill(); g.strokeStyle = css('--bg'); g.lineWidth = 2; g.stroke();
+  const base = 1 / (SQ2 * Math.pow(1 - 2 * r, 2)), pstar = 1 - base;
+  $('thr').textContent = pstar > 0
+    ? 'With readout error ' + (r * 100).toFixed(2) + '%, entanglement evidence is lost at gate error p* = ' + (pstar * 100).toFixed(1) + '%. Ideal readout gives p* = 29.3%.'
+    : 'At this readout error the CHSH violation is already gone, even with perfect gates.';
+}
+
+['th', 'p', 'r', 'n'].forEach(id => $(id).addEventListener('input', () => update(true)));
+$('again').onclick = () => update(true);
+$('best').onclick = () => { $('th').value = Math.PI / 4; update(true); };
+$('clean').onclick = () => { $('p').value = 0; $('r').value = 0; update(true); };
+window.addEventListener('resize', () => draw());
+if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw());
+update(true);
+</script>
+</body>
+</html>
